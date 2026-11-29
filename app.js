@@ -117,7 +117,27 @@ function updatePosition(){
  bus.setLatLng([a[1]+(b[1]-a[1])*t,a[0]+(b[0]-a[0])*t]);
  $('progress').setAttribute('aria-valuetext',Math.round(progress*100)+'% del recorrido');
 }
-function tick(now){if(!playing)return;if(lastTime)progress=Math.min(1,progress+(now-lastTime)/60000*Number($('speed').value));lastTime=now;updatePosition();if(progress===1){stop();toast('Llegaste al final del recorrido');return}frame=requestAnimationFrame(tick)}
+// A full-route overview takes at least four minutes at 1×. At close zoom,
+// cap movement in screen pixels so the marker remains easy to follow.
+function playbackStep(elapsedMs,routeMeters,latitude,zoom,multiplier){
+ if(routeMeters<=0)return 0;
+ const metersPerPixel=40075016.686*Math.cos(latitude*Math.PI/180)/(256*2**zoom);
+ const metersPerSecond=Math.min(routeMeters/240,24*metersPerPixel)*multiplier;
+ return Math.max(0,Math.min(elapsedMs,100))/1000*metersPerSecond/routeMeters;
+}
+let zooming=false;
+map.on('zoomstart',()=>{zooming=true;lastTime=0});
+map.on('zoomend',()=>{zooming=false;lastTime=0});
+document.addEventListener('visibilitychange',()=>{lastTime=0});
+function tick(now){
+ if(!playing)return;
+ if(lastTime&&!zooming&&!document.hidden){
+  progress=Math.min(1,progress+playbackStep(now-lastTime,total,bus.getLatLng().lat,map.getZoom(),Number($('speed').value)));
+ }
+ lastTime=now;updatePosition();
+ if(progress===1){stop();toast('Llegaste al final del recorrido');return}
+ frame=requestAnimationFrame(tick);
+}
 $('play').onclick=()=>{if(!active)return;if(playing){stop();return}if(progress===1)progress=0;playing=true;lastTime=0;$('play').innerHTML='<span>Ⅱ</span> Pausar';frame=requestAnimationFrame(tick)};
 $('progress').oninput=e=>{if(!active)return;progress=Number(e.target.value)/1000;updatePosition()};
 $('reset').onclick=()=>{if(!active)return;stop();progress=0;updatePosition()};
