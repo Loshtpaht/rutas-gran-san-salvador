@@ -3,8 +3,29 @@ const $=id=>document.getElementById(id);
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const map=L.map('map',{zoomControl:false,scrollWheelZoom:true}).setView([13.700,-89.247],12);
 L.control.zoom({position:'bottomright'}).addTo(map);
-const tiles=L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',maxZoom:19,subdomains:'abcd'}).addTo(map);
-let tileErrors=0;tiles.on('tileerror',()=>{if(++tileErrors>8)$('map-error').hidden=false});tiles.on('tileload',()=>{$('map-error').hidden=true;tileErrors=0});
+// Public raster services: no CARTO key required. Routes render above both basemaps.
+const imagery=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'Imagery &copy; Esri, Vantor, Earthstar Geographics, GIS User Community',maxZoom:19,maxNativeZoom:19});
+const streets=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',maxZoom:19});
+let baseLayer,baseType='satellite',tileErrors=0;
+function setBasemap(type,remember=true){
+ if(baseLayer)map.removeLayer(baseLayer);
+ baseType=type;tileErrors=0;$('map-error').hidden=true;
+ baseLayer=type==='satellite'?imagery:streets;baseLayer.addTo(map);
+ document.querySelectorAll('[data-basemap]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.basemap===type)));
+ if(remember){try{localStorage.setItem('rutas-basemap',type)}catch{}}
+}
+[imagery,streets].forEach(layer=>{
+ layer.on('tileerror',()=>{
+  if(baseLayer!==layer||++tileErrors<4)return;
+  if(baseType==='satellite'){
+   setBasemap('streets',false);toast('No cargó la vista satelital. Cambiamos al mapa de calles.');
+  }else $('map-error').hidden=false;
+ });
+ layer.on('tileload',()=>{if(baseLayer===layer)$('map-error').hidden=true});
+});
+document.querySelectorAll('[data-basemap]').forEach(b=>b.onclick=()=>setBasemap(b.dataset.basemap));
+let initialBasemap='satellite';try{if(localStorage.getItem('rutas-basemap')==='streets')initialBasemap='streets'}catch{}
+setBasemap(initialBasemap,false);
 const linesLayer=L.layerGroup().addTo(map),stopsLayer=L.layerGroup().addTo(map),markersLayer=L.layerGroup().addTo(map);
 let routes=[],active,variant=0,points=[],lengths=[],total=0,progress=0,playing=false,lastTime=0,bus,frame=0;
 const endpoints={'MB44':['Santa Elena','Santísima Trinidad · Zacamil'],'34B':['Santa Elena','San Salvador · Terminal de Oriente'],'101A-1':['Las Delicias · Santa Tecla','Centro de San Salvador'],'101A-2':['Las Delicias · vía Utila','San Salvador'],'101B-1':['ACOVIT · Santa Tecla','Centro de San Salvador'],'101B-2':['Alpes Suizos · Santa Tecla','Centro de San Salvador']};
@@ -40,9 +61,23 @@ function renderList(){
  $('routes').querySelectorAll('button').forEach(b=>b.onclick=()=>select(b.dataset.route));
 }
 function bounds(){const ll=points.map(toLL);if($('compare').checked)routes.forEach(r=>r.paths[0].forEach(c=>ll.push(toLL(c))));return L.latLngBounds(ll)}
-function fit(){const mobile=matchMedia('(max-width:760px)').matches;map.fitBounds(bounds(),{paddingTopLeft:[35,125],paddingBottomRight:[55,mobile?35:360],maxZoom:14,animate:!matchMedia('(prefers-reduced-motion:reduce)').matches})}
-function drawLines(){linesLayer.clearLayers();if($('compare').checked)routes.filter(r=>r.id!==active.id).forEach(r=>L.polyline(r.paths[0].map(toLL),{color:r.color,weight:4,opacity:.55}).bindTooltip(r.id+' · '+r.title).on('click',()=>select(r.id)).addTo(linesLayer));
- L.polyline(points.map(toLL),{color:'#fff',weight:9,opacity:.95,lineJoin:'round'}).addTo(linesLayer);
+function fit(){
+ if(!active)return;
+ map.stop();map.invalidateSize({pan:false,animate:false});
+ const mobile=matchMedia('(max-width:760px)').matches;
+ const height=map.getSize().y;
+ const cardHeight=document.querySelector('.route-card').getBoundingClientRect().height;
+ map.fitBounds(bounds(),{paddingTopLeft:[24,118],paddingBottomRight:[48,mobile?35:Math.min(cardHeight+52,height*.55)],maxZoom:14,animate:false});
+}
+// iOS browser bars, font loading and orientation changes can resize the map after initial layout.
+let fitFrame;
+function scheduleFit(){cancelAnimationFrame(fitFrame);fitFrame=requestAnimationFrame(fit)}
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(scheduleFit).observe($('map'));
+if(document.fonts)document.fonts.ready.then(scheduleFit);
+
+function drawLines(){linesLayer.clearLayers();if($('compare').checked)routes.filter(r=>r.id!==active.id).forEach(r=>L.polyline(r.paths[0].map(toLL),{color:r.color,weight:5,opacity:.85}).bindTooltip(r.id+' · '+r.title).on('click',()=>select(r.id)).addTo(linesLayer));
+ L.polyline(points.map(toLL),{color:'#172c29',weight:11,opacity:.6,interactive:false}).addTo(linesLayer);
+ L.polyline(points.map(toLL),{color:'#fff',weight:8,opacity:.95,lineJoin:'round'}).addTo(linesLayer);
  L.polyline(points.map(toLL),{color:active.color,weight:5,opacity:1,lineJoin:'round'}).addTo(linesLayer);
 }
 function drawStops(){stopsLayer.clearLayers();if(!$('stops').checked)return;active.stops.forEach(f=>{const p=f.properties;L.circleMarker(toLL(f.geometry.coordinates),{radius:5,color:active.color,fillColor:'#fff',fillOpacity:1,weight:2}).bindPopup('<strong>'+safe(p.NOMBRE||'Parada del registro VMT')+'</strong><br>Ruta '+safe(active.id)+'<br><small>Parada publicada por el VMT. Puede corresponder a cualquiera de los dos sentidos; vigencia por verificar.</small>').addTo(stopsLayer)})}
@@ -77,7 +112,8 @@ $('fit').onclick=()=>{if(active)fit()};$('compare').onchange=()=>{if(active){dra
 $('share').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);toast('Enlace de esta ruta copiado')}catch{toast('Copia el enlace desde la barra de tu navegador')}};
 $('about').onclick=$('source-info').onclick=()=>$('info').showModal();$('close-info').onclick=()=>$('info').close();
 $('info').onclick=e=>{if(e.target===$('info')){const r=$('info').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('info').close()}};
-window.addEventListener('resize',()=>map.invalidateSize());
+window.addEventListener('resize',scheduleFit);
+window.addEventListener('orientationchange',scheduleFit);
 window.addEventListener('hashchange',()=>{const [id,d]=decodeURIComponent(location.hash.slice(1)).split('/');if(routes.some(r=>r.id===id))select(id,d==='1'?1:0)});
 fetch('routes.json').then(r=>{if(!r.ok)throw Error('datos');return r.json()}).then(data=>{
  routes=data;routes.forEach(r=>r.paths=r.lines.map(f=>orderedPath(f,r)));
