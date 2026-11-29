@@ -22,7 +22,7 @@ function orderedPath(feature,route){
  const path=[];
  while(parts.length){
   let best=0,reverse=false,min=Infinity;
-  parts.forEach((p,i)=>{const a=dist(target,p[0]),b=dist(target,p.at(-1));if(a<min){best=i;reverse=false;min=a}if(b<min){best=i;reverse=true;min=b}});
+  parts.forEach((p,i)=>{const loopBonus=dist(p[0],p.at(-1))<1?.01:0;const a=dist(target,p[0])-loopBonus,b=dist(target,p.at(-1))-loopBonus;if(a<min){best=i;reverse=false;min=a}if(b<min){best=i;reverse=true;min=b}});
   const part=parts.splice(best,1)[0];if(reverse)part.reverse();
   path.push(...part);target=part.at(-1);
  }
