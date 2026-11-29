@@ -50,14 +50,39 @@ function fit(){
  map.stop();map.invalidateSize({pan:false,animate:false});
  const mobile=matchMedia('(max-width:760px)').matches;
  const height=map.getSize().y;
- const cardHeight=document.querySelector('.route-card').getBoundingClientRect().height;
- map.fitBounds(bounds(),{paddingTopLeft:[24,118],paddingBottomRight:[48,mobile?35:Math.min(cardHeight+52,height*.55)],maxZoom:14,animate:false});
+ const cardHidden=$('route-panel').hidden;
+ const cardHeight=cardHidden?0:$('route-panel').getBoundingClientRect().height;
+ map.fitBounds(bounds(),{paddingTopLeft:[24,118],paddingBottomRight:[48,mobile?35:(cardHidden?80:Math.min(cardHeight+52,height*.55))],maxZoom:14,animate:false});
 }
 // iOS browser bars, font loading and orientation changes can resize the map after initial layout.
 let fitFrame;
 function scheduleFit(){cancelAnimationFrame(fitFrame);fitFrame=requestAnimationFrame(fit)}
 if(typeof ResizeObserver!=='undefined')new ResizeObserver(scheduleFit).observe($('map'));
 if(document.fonts)document.fonts.ready.then(scheduleFit);
+
+// Collapse desktop panels independently without stopping playback or resetting a route.
+const desktopLayout=matchMedia('(min-width:761px)');
+let controlsCollapsed=false,sidebarCollapsed=false;
+function applyPanelVisibility(){
+ const cardHidden=desktopLayout.matches&&controlsCollapsed;
+ const sideHidden=desktopLayout.matches&&sidebarCollapsed;
+ $('route-panel').hidden=cardHidden;
+ $('routes-sidebar').hidden=sideHidden;
+ $('show-controls').hidden=!cardHidden;
+ $('hide-controls').setAttribute('aria-expanded',String(!cardHidden));
+ $('show-controls').setAttribute('aria-expanded',String(!cardHidden));
+ $('toggle-sidebar').setAttribute('aria-expanded',String(!sideHidden));
+ $('toggle-sidebar').textContent=sideHidden?'Mostrar rutas':'Ocultar lista';
+ document.body.classList.toggle('controls-collapsed',cardHidden);
+ document.body.classList.toggle('sidebar-collapsed',sideHidden);
+ requestAnimationFrame(()=>map.invalidateSize({pan:false,animate:false}));
+}
+$('hide-controls').onclick=()=>{controlsCollapsed=true;applyPanelVisibility();$('show-controls').focus()};
+$('show-controls').onclick=()=>{controlsCollapsed=false;applyPanelVisibility();$('hide-controls').focus()};
+$('toggle-sidebar').onclick=()=>{sidebarCollapsed=!sidebarCollapsed;applyPanelVisibility()};
+desktopLayout.addEventListener('change',()=>{applyPanelVisibility();scheduleFit()});
+applyPanelVisibility();
+
 
 function drawLines(){
  linesLayer.clearLayers();
