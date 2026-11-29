@@ -30,3 +30,19 @@
 .stop-item:hover{background:#f1f6f2}.stop-item>span:nth-child(2){flex:1}.stop-dot{width:9px;height:9px;border:2px solid var(--accent);border-radius:50%;flex-shrink:0}.locate-stop{font-size:12px;color:var(--muted)}
 #stop-source{font-size:12px;color:var(--ink);display:inline-block;padding:10px 0}#stop-source[hidden]{display:none}
 @media(max-width:760px){#stops-list{max-height:270px}.stop-item{font-size:14px}.stops-details p{font-size:13px}.route-note{font-size:13px}}
+
+/* Desktop panels can be collapsed independently; mobile keeps all controls available. */
+.card-actions{display:flex;align-items:center;gap:12px}
+.sidebar-toggle,.panel-hide,.panel-restore{display:none}
+.sidebar[hidden],.route-card[hidden],.panel-restore[hidden]{display:none!important}
+@media(min-width:761px){
+ .sidebar-toggle,.panel-hide,.panel-restore{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;border:1px solid #dce5de;background:#fff;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:500;white-space:nowrap}
+ .sidebar-toggle{margin-left:auto}
+ .about-btn{margin-left:0}
+ .panel-hide:hover,.sidebar-toggle:hover,.panel-restore:hover{background:#edf3ee}
+ .panel-hide span{font-size:18px;line-height:1}
+ .panel-restore{position:absolute;left:24px;bottom:36px;z-index:500;min-height:44px;box-shadow:0 3px 16px #16382b25}
+ body.sidebar-collapsed main{grid-template-columns:minmax(0,1fr)}
+ body.controls-collapsed .leaflet-control-zoom{margin-bottom:36px!important}
+}
+@media(min-width:761px) and (max-width:1000px){.card-actions{gap:8px}.card-actions .data-label{display:none}}
