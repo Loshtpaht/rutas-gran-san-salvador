@@ -46,3 +46,5 @@
  body.controls-collapsed .leaflet-control-zoom{margin-bottom:36px!important}
 }
 @media(min-width:761px) and (max-width:1000px){.card-actions{gap:8px}.card-actions .data-label{display:none}}
+
+.brand-icon img{display:block;width:100%;height:100%}
